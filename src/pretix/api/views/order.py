@@ -41,7 +41,7 @@ from django.utils.translation import gettext as _
 from django_filters.rest_framework import DjangoFilterBackend, FilterSet
 from django_scopes import scopes_disabled
 from PIL import Image
-from rest_framework import serializers, status, viewsets
+from rest_framework import generics, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import (
     APIException, NotFound, PermissionDenied, ValidationError,
@@ -391,9 +391,19 @@ class EventOrderViewSet(OrderViewSetMixin, viewsets.ModelViewSet):
                     content_type=ct.type
                 )
 
+    def _get_order_without_prefetch(self):
+        """
+        Like ``get_object()``, but without the related objects ``get_queryset()`` prefetches for the
+        serializer (positions with check-ins, print logs and answers, fees, payments, refunds). For actions
+        that only change the order and then respond with ``self.retrieve()``, which loads them again.
+        """
+        order = generics.get_object_or_404(self.filter_queryset(self.get_base_queryset()), code=self.kwargs['code'])
+        self.check_object_permissions(self.request, order)
+        return order
+
     @action(detail=True, methods=['POST'])
     def mark_paid(self, request, **kwargs):
-        order = self.get_object()
+        order = self._get_order_without_prefetch()
         send_mail = request.data.get('send_email', True) if request.data else True
 
         if order.status in (Order.STATUS_PENDING, Order.STATUS_EXPIRED):
